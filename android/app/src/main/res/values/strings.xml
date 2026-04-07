@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">NeexMeet</string>
+    <string name="title_activity_main">NeexMeet</string>
+    <string name="package_name">com.neexmeet.app</string>
+    <string name="custom_url_scheme">com.neexmeet.app</string>
+</resources>
