@@ -1,14 +1,20 @@
 "use client";
 
+import { memo, useMemo } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useQuery } from "@tanstack/react-query";
 import {
   BotIcon,
   VideoIcon,
   CheckCircleIcon,
   CalendarClockIcon,
+  PlusIcon,
+  LogInIcon,
   ArrowRightIcon,
+  PlayIcon,
   SparklesIcon,
+  UsersIcon,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -16,16 +22,73 @@ import { useTRPC } from "@/trpc/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { GeneratedAvatar } from "@/components/generated-avatar";
+import { cn } from "@/lib/utils";
 
 const statusColors: Record<string, string> = {
-  upcoming: "bg-blue-500/10 text-blue-700 border-blue-700/10",
-  active: "bg-emerald-500/10 text-emerald-700 border-emerald-700/10",
-  completed: "bg-gray-500/10 text-gray-600 border-gray-600/10",
-  processing: "bg-amber-500/10 text-amber-700 border-amber-700/10",
-  cancelled: "bg-red-500/10 text-red-600 border-red-600/10",
+  upcoming: "bg-blue-100 text-blue-700",
+  active: "bg-green-100 text-green-700",
+  completed: "bg-gray-100 text-gray-600",
+  processing: "bg-amber-100 text-amber-700",
+  cancelled: "bg-red-100 text-red-600",
 };
 
-export const HomeView = () => {
+// Simple stat card for mobile
+const StatCard = memo(({ stat }: { stat: {
+  label: string;
+  value: number;
+  icon: typeof VideoIcon;
+  href: string;
+  color: string;
+  bg: string;
+} }) => (
+  <Link
+    href={stat.href}
+    className="flex flex-col items-center p-4 bg-white rounded-2xl border border-gray-100 touch-target active:scale-[0.98] transition-transform shadow-sm"
+  >
+    <div className={cn("w-12 h-12 rounded-full flex items-center justify-center mb-2", stat.bg)}>
+      <stat.icon className={cn("size-5", stat.color)} />
+    </div>
+    <p className="text-2xl font-bold">{stat.value}</p>
+    <p className="text-xs text-gray-500 mt-1">{stat.label}</p>
+  </Link>
+));
+StatCard.displayName = "StatCard";
+
+// Meeting card for mobile list
+const MeetingCard = memo(({ meeting }: { meeting: {
+  id: string;
+  name: string;
+  status: string;
+  createdAt: string;
+  agent: { name: string };
+}}) => {
+  const isJoinable = meeting.status === "upcoming" || meeting.status === "active";
+  
+  return (
+    <Link
+      href={isJoinable ? `/call/${meeting.id}` : `/meetings/${meeting.id}`}
+      className="flex items-center gap-3 p-4 bg-white rounded-xl border border-gray-100 touch-target active:bg-gray-50 transition-colors"
+    >
+      <GeneratedAvatar
+        seed={meeting.agent.name}
+        variant="botttsNeutral"
+        className="size-10 shrink-0"
+      />
+      <div className="flex-1 min-w-0">
+        <p className="font-medium text-sm truncate">{meeting.name}</p>
+        <p className="text-xs text-gray-500 truncate">
+          {meeting.agent.name} · {format(new Date(meeting.createdAt), "MMM d")}
+        </p>
+      </div>
+      <Badge className={cn("text-[10px] px-2 py-0.5 shrink-0", statusColors[meeting.status] ?? "")}>
+        {meeting.status}
+      </Badge>
+    </Link>
+  );
+});
+MeetingCard.displayName = "MeetingCard";
+
+export const HomeView = memo(function HomeView() {
   const trpc = useTRPC();
 
   const meetings = useQuery(trpc.meetings.getMany.queryOptions({ pageSize: 5 }));
@@ -37,30 +100,30 @@ export const HomeView = () => {
   const completedMeetings = allMeetings.data?.items.filter((m) => m.status === "completed").length ?? 0;
   const upcomingMeetings = allMeetings.data?.items.filter((m) => m.status === "upcoming").length ?? 0;
 
-  const stats = [
+  const stats = useMemo(() => [
     {
-      label: "Total Meetings",
+      label: "Meetings",
       value: totalMeetings,
       icon: VideoIcon,
       href: "/meetings",
       color: "text-blue-600",
-      bg: "bg-blue-500/10",
+      bg: "bg-blue-50",
     },
     {
-      label: "AI Agents",
+      label: "Agents",
       value: totalAgents,
       icon: BotIcon,
       href: "/agents",
       color: "text-purple-600",
-      bg: "bg-purple-500/10",
+      bg: "bg-purple-50",
     },
     {
       label: "Completed",
       value: completedMeetings,
       icon: CheckCircleIcon,
       href: "/meetings?status=completed",
-      color: "text-emerald-600",
-      bg: "bg-emerald-500/10",
+      color: "text-green-600",
+      bg: "bg-green-50",
     },
     {
       label: "Upcoming",
@@ -68,117 +131,116 @@ export const HomeView = () => {
       icon: CalendarClockIcon,
       href: "/meetings?status=upcoming",
       color: "text-amber-600",
-      bg: "bg-amber-500/10",
+      bg: "bg-amber-50",
     },
-  ];
+  ], [totalMeetings, totalAgents, completedMeetings, upcomingMeetings]);
+
+  const statCards = useMemo(() => stats.map((stat) => (
+    <StatCard key={stat.label} stat={stat} />
+  )), [stats]);
+
+  const meetingItems = useMemo(() => 
+    meetings.data?.items.map((meeting) => (
+      <MeetingCard key={meeting.id} meeting={meeting} />
+    )) ?? [], 
+    [meetings.data?.items]
+  );
 
   return (
-    <div className="flex-1 py-6 px-4 md:px-8 flex flex-col gap-y-8 overflow-y-auto">
-      {/* Welcome */}
-      <div>
-        <h1 className="text-2xl font-semibold">Dashboard</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Overview of your meetings and AI agents
-        </p>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {stats.map((stat) => (
-          <Link
-            key={stat.label}
-            href={stat.href}
-            className="rounded-lg border bg-white px-4 py-5 flex flex-col gap-3 hover:shadow-sm transition-shadow"
-          >
-            <div className={`rounded-full w-fit p-2 ${stat.bg}`}>
-              <stat.icon className={`size-5 ${stat.color}`} />
-            </div>
-            <div>
-              <p className="text-2xl font-semibold">{stat.value}</p>
-              <p className="text-sm text-muted-foreground">{stat.label}</p>
-            </div>
-          </Link>
-        ))}
-      </div>
-
-      {/* Recent Meetings */}
-      <div className="rounded-lg border bg-white">
-        <div className="flex items-center justify-between px-4 py-4 border-b">
+    <div className="flex-1 pb-20 md:pb-6 bg-gray-50 min-h-screen">
+      {/* Header */}
+      <div className="bg-white px-4 py-4 md:hidden">
+        <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <VideoIcon className="size-4 text-muted-foreground" />
-            <h2 className="font-medium">Recent Meetings</h2>
+            <Image src="/logo.png" alt="NeexMeet" width={32} height={32} className="h-8 w-8" />
+            <span className="font-semibold text-base">NeexMeet</span>
           </div>
-          <Button asChild variant="ghost" size="sm">
-            <Link href="/meetings">
-              View all
-              <ArrowRightIcon className="size-4" />
-            </Link>
-          </Button>
-        </div>
-        <div className="divide-y">
-          {meetings.isPending ? (
-            <div className="px-4 py-8 text-center text-sm text-muted-foreground">Loading...</div>
-          ) : meetings.data?.items.length === 0 ? (
-            <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-              No meetings yet.{" "}
-              <Link href="/meetings" className="underline underline-offset-4">
-                Create your first meeting
-              </Link>
-            </div>
-          ) : (
-            meetings.data?.items.map((meeting) => (
-              <Link
-                key={meeting.id}
-                href={`/meetings/${meeting.id}`}
-                className="flex items-center justify-between px-4 py-3 hover:bg-muted/40 transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <GeneratedAvatar
-                    seed={meeting.agent.name}
-                    variant="botttsNeutral"
-                    className="size-8 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">{meeting.name}</p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {meeting.agent.name} &middot;{" "}
-                      {format(new Date(meeting.createdAt), "MMM d, yyyy")}
-                    </p>
-                  </div>
-                </div>
-                <Badge
-                  variant="outline"
-                  className={statusColors[meeting.status] ?? ""}
-                >
-                  {meeting.status}
-                </Badge>
-              </Link>
-            ))
-          )}
         </div>
       </div>
 
-      {/* Quick Actions */}
-      <div className="rounded-lg border bg-white px-4 py-5">
-        <div className="flex items-center gap-2 mb-4">
-          <SparklesIcon className="size-4 text-muted-foreground" />
-          <h2 className="font-medium">Quick Actions</h2>
+      {/* Content */}
+      <div className="px-3 py-4 md:py-6 md:px-8 space-y-4 md:space-y-6">
+        {/* Welcome */}
+        <div>
+          <h1 className="text-xl md:text-2xl font-bold">Dashboard</h1>
+          <p className="text-sm text-gray-500 mt-1">
+            Overview of your meetings and AI agents
+          </p>
         </div>
-        <div className="flex flex-wrap gap-3">
-          <Button asChild>
+
+        {/* Quick Actions */}
+        <div className="grid grid-cols-2 gap-3">
+          <Button asChild className="h-12 touch-target shadow-sm">
             <Link href="/meetings">
-              <VideoIcon />
+              <PlusIcon className="size-4 mr-2" />
               New Meeting
             </Link>
           </Button>
-          <Button asChild variant="outline">
+          <Button asChild variant="outline" className="h-12 touch-target shadow-sm">
             <Link href="/agents">
-              <BotIcon />
+              <BotIcon className="size-4 mr-2" />
               New Agent
             </Link>
           </Button>
         </div>
+
+        {/* Stats Grid */}
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {statCards}
+        </div>
+
+        {/* Recent Meetings */}
+        <div className="bg-white rounded-2xl border border-gray-100 overflow-hidden shadow-sm">
+          <div className="flex items-center justify-between px-4 py-3 border-b border-gray-50">
+            <div className="flex items-center gap-2">
+              <VideoIcon className="size-4 text-gray-400" />
+              <h2 className="font-semibold text-sm">Recent Meetings</h2>
+            </div>
+            <Button asChild variant="ghost" size="sm" className="text-xs h-8">
+              <Link href="/meetings">
+                View all
+                <ArrowRightIcon className="size-3 ml-1" />
+              </Link>
+            </Button>
+          </div>
+          <div className="divide-y divide-gray-50">
+            {meetings.isPending ? (
+              <div className="px-4 py-8 text-center text-sm text-gray-400">Loading...</div>
+            ) : meetings.data?.items.length === 0 ? (
+              <div className="px-4 py-8 text-center text-sm text-gray-400">
+                No meetings yet.
+              </div>
+            ) : (
+              meetingItems
+            )}
+          </div>
+        </div>
+
+        {/* How it works section */}
+        <div className="bg-white rounded-2xl border border-gray-100 p-4 shadow-sm">
+          <h2 className="font-semibold text-sm mb-4 flex items-center gap-2">
+            <SparklesIcon className="size-4 text-primary" />
+            How it works
+          </h2>
+          <div className="space-y-3">
+            {[
+              { icon: VideoIcon, title: "Create a Meeting", desc: "Schedule a video meeting" },
+              { icon: BotIcon, title: "Add an Agent", desc: "AI joins your meeting" },
+              { icon: PlayIcon, title: "Start Meeting", desc: "AI takes notes automatically" },
+            ].map((item, idx) => (
+              <div key={idx} className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                  <item.icon className="size-4 text-primary" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium">{item.title}</p>
+                  <p className="text-xs text-gray-500">{item.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
-};
+});

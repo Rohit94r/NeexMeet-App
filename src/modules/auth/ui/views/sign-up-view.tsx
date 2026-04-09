@@ -28,8 +28,8 @@ import { getSafeCallbackUrl } from "../../lib/callback-url";
 const formSchema = z.object({
   name: z.string().min(1, { message: "Name is required" }),
   email: z.string().email(),
-  password: z.string().min(1, { message: "Password is required" }),
-  confirmPassword: z.string().min(1, { message: "Password is required" }),
+  password: z.string().min(6, { message: "Password must be at least 6 characters" }),
+  confirmPassword: z.string().min(1, { message: "Please confirm your password" }),
 })
 .refine((data) => data.password === data.confirmPassword, {
   message: "Passwords don't match",
@@ -61,8 +61,6 @@ export const SignUpView = ({ callbackUrl }: Props) => {
     setError(null);
     setPending(true);
 
-    console.log("🔐 Initiating email sign-up for:", data.email);
-
     authClient.signUp.email(
       {
         name: data.name,
@@ -72,25 +70,15 @@ export const SignUpView = ({ callbackUrl }: Props) => {
       },
       {
         onSuccess: () => {
-          console.log("✓ Email sign-up successful, redirecting...");
           setPending(false);
           router.push(safeCallbackUrl);
         },
         onError: ({ error }) => {
-          console.error("✗ Email sign-up error:", {
-            message: error.message,
-            code: error.code,
-            status: error.status,
-          });
           setPending(false);
-          
-          // Provide helpful error messages based on error type
-          if (error.message?.includes("Failed to fetch") || error.message?.includes("network")) {
-            setError("Network error: Unable to connect to authentication service. Please check your internet connection and try again.");
-          } else if (error.message?.includes("already exists") || error.message?.includes("email")) {
-            setError("This email is already registered. Please sign in instead.");
+          if (error.message?.includes("already exists")) {
+            setError("Email already registered");
           } else {
-            setError(error.message || "Sign up failed. Please try again.");
+            setError(error.message || "Sign up failed");
           }
         },
       }
@@ -101,12 +89,6 @@ export const SignUpView = ({ callbackUrl }: Props) => {
     setError(null);
     setPending(true);
 
-    console.log("🔐 Initiating social signup:", {
-      provider,
-      appOrigin: typeof window !== "undefined" ? window.location.origin : "server-side",
-      callbackURL: safeCallbackUrl,
-    });
-
     try {
       authClient.signIn.social(
         {
@@ -115,193 +97,193 @@ export const SignUpView = ({ callbackUrl }: Props) => {
         },
         {
           onSuccess: () => {
-            console.log("✓ Social signup successful, redirecting...");
             setPending(false);
             router.push(safeCallbackUrl);
           },
           onError: ({ error }) => {
-            console.error("✗ Social signup error:", {
-              message: error.message,
-              code: error.code,
-              status: error.status,
-            });
             setPending(false);
-            
-            // Provide helpful error messages based on error type
-            if (error.message?.includes("Failed to fetch") || error.message?.includes("network")) {
-              setError(`Network error: Cannot connect to ${provider} authentication. Please check if the auth service is properly configured for this domain.`);
-            } else if (error.message === "invalid_code") {
-              setError(`${provider} OAuth authentication failed. Please verify that ${provider} OAuth is properly configured.`);
-            } else {
-              setError(error.message || `${provider} sign-up failed. Please try again.`);
-            }
+            setError(error.message || `${provider} sign-up failed`);
           },
         }
       );
-    } catch (err) {
-      console.error("✗ Social signup exception:", err);
+    } catch {
       setPending(false);
-      setError("An unexpected error occurred. Please try again.");
+      setError("An unexpected error occurred");
     }
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      <Card className="overflow-hidden p-0">
-        <CardContent className="grid p-0 md:grid-cols-2">
-          <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="p-6 md:p-8">
-              <div className="flex flex-col gap-6">
-                <div className="flex flex-col items-center text-center">
-                  <h1 className="text-2xl font-bold">
-                    Let&apos;s get started
-                  </h1>
-                  <p className="text-muted-foreground text-balance">
-                    Create your account
-                  </p>
-                </div>
-                <div className="grid gap-3">
-                  <FormField
-                    control={form.control}
-                    name="name"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Name</FormLabel>
-                        <FormControl>
-                          <Input
-                            type="text"
-                            placeholder="John Doe"
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-                <div className="grid gap-3">
-                  <FormField
-                    control={form.control}
-                    name="email"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Email</FormLabel>
-                        <FormControl>
-                          <Input
-                            type="email"
-                            placeholder="m@example.com"
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-                <div className="grid gap-3">
-                  <FormField
-                    control={form.control}
-                    name="password"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Password</FormLabel>
-                        <FormControl>
-                          <Input
-                            type="password"
-                            placeholder="********"
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-                <div className="grid gap-3">
-                  <FormField
-                    control={form.control}
-                    name="confirmPassword"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Confirm Password</FormLabel>
-                        <FormControl>
-                          <Input
-                            type="password"
-                            placeholder="********"
-                            {...field}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </div>
-                {!!error && (
-                  <Alert className="bg-destructive/10 border-none">
-                    <OctagonAlertIcon className="h-4 w-4 !text-destructive" />
-                    <AlertTitle>{error}</AlertTitle>
-                  </Alert>
-                )}
-                <Button
-                  disabled={pending}
-                  type="submit"
-                  className="w-full"
-                >
-                  Sign up
-                </Button>
-                <div className="after:border-border relative text-center text-sm after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t">
-                  <span className="bg-card text-muted-foreground relative z-10 px-2">
-                    Or continue with
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
+    <div className="min-h-screen bg-gray-50 flex flex-col">
+      {/* Mobile Header */}
+      <div className="bg-white px-4 py-6 border-b border-gray-100 md:hidden">
+        <div className="flex items-center justify-center gap-2">
+          <Image src="/logo.png" alt="NeexMeet" width={36} height={36} className="h-9 w-9" />
+          <span className="font-bold text-xl">NeexMeet</span>
+        </div>
+      </div>
+
+      {/* Content */}
+      <div className="flex-1 flex items-center justify-center p-4 md:p-8">
+        <Card className="w-full max-w-md overflow-hidden">
+          <CardContent className="p-0">
+            {/* Desktop Logo */}
+            <div className="hidden md:flex flex-col items-center gap-3 p-8 pb-0">
+              <Image src="/logo.png" alt="NeexMeet" width={64} height={64} className="h-16 w-16" />
+              <p className="text-2xl font-bold">NeexMeet</p>
+            </div>
+
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="p-6 md:p-8">
+                <div className="flex flex-col gap-4">
+                  <div className="flex flex-col items-center text-center md:hidden">
+                    <h1 className="text-xl font-bold">Create account</h1>
+                    <p className="text-sm text-muted-foreground">Sign up to get started</p>
+                  </div>
+                  <div className="flex flex-col items-center text-center hidden md:block">
+                    <h1 className="text-2xl font-bold">{`Let's get started`}</h1>
+                    <p className="text-muted-foreground">Create your account</p>
+                  </div>
+
+                  <div className="grid gap-2">
+                    <FormField
+                      control={form.control}
+                      name="name"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="text-sm">Name</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="text"
+                              placeholder="Your name"
+                              {...field}
+                              className="h-12 touch-target"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <FormField
+                      control={form.control}
+                      name="email"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="text-sm">Email</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="email"
+                              placeholder="you@example.com"
+                              {...field}
+                              className="h-12 touch-target"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <FormField
+                      control={form.control}
+                      name="password"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="text-sm">Password</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="password"
+                              placeholder="••••••••"
+                              {...field}
+                              className="h-12 touch-target"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                  <div className="grid gap-2">
+                    <FormField
+                      control={form.control}
+                      name="confirmPassword"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="text-sm">Confirm Password</FormLabel>
+                          <FormControl>
+                            <Input
+                              type="password"
+                              placeholder="••••••••"
+                              {...field}
+                              className="h-12 touch-target"
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                  
+                  {!!error && (
+                    <Alert className="bg-red-50 border-red-200">
+                      <OctagonAlertIcon className="h-4 w-4 !text-red-600" />
+                      <AlertTitle className="text-red-700 text-sm">{error}</AlertTitle>
+                    </Alert>
+                  )}
+                  
                   <Button
                     disabled={pending}
-                    onClick={() => onSocial("google")}
-                    variant="outline"
-                    type="button"
-                    className="w-full"
+                    type="submit"
+                    className="w-full h-12 touch-target"
                   >
-                    <FaGoogle />
+                    {pending ? "Creating account..." : "Create account"}
                   </Button>
-                  <Button
-                    onClick={() => onSocial("github")}
-                    disabled={pending}
-                    variant="outline"
-                    type="button"
-                    className="w-full"
-                  >
-                    <FaGithub />
-                  </Button>
+                  
+                  <div className="relative text-center text-sm">
+                    <span className="bg-card text-muted-foreground px-2">
+                      Or continue with
+                    </span>
+                  </div>
+                  
+                  <div className="grid grid-cols-2 gap-3">
+                    <Button
+                      disabled={pending}
+                      onClick={() => onSocial("google")}
+                      variant="outline"
+                      type="button"
+                      className="h-12 touch-target"
+                    >
+                      <FaGoogle className="mr-2" />
+                      Google
+                    </Button>
+                    <Button
+                      disabled={pending}
+                      onClick={() => onSocial("github")}
+                      variant="outline"
+                      type="button"
+                      className="h-12 touch-target"
+                    >
+                      <FaGithub className="mr-2" />
+                      GitHub
+                    </Button>
+                  </div>
+                  
+                  <div className="text-center text-sm">
+                    {`Already have an account?`}{" "}
+                    <Link href="/sign-in" className="text-primary font-medium underline-offset-4 hover:underline">
+                      Sign in
+                    </Link>
+                  </div>
                 </div>
-                <div className="text-center text-sm">
-                  Already have an account?{" "}
-                  <Link href="/sign-in" className="underline underline-offset-4">
-                    Sign in
-                  </Link>
-                </div>
-              </div>
-            </form>
-          </Form>
+              </form>
+            </Form>
+          </CardContent>
+        </Card>
+      </div>
 
-          <div className="bg-radial from-sidebar-accent to-sidebar relative hidden md:flex flex-col gap-y-4 items-center justify-center">
-            <Image
-              src="/logo.png"
-              alt="NeexMeet logo"
-              width={92}
-              height={92}
-              priority
-              className="h-auto w-auto"
-            />
-            <p className="text-2xl font-semibold text-white">
-              NeexMeet
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-
-      <div className="text-muted-foreground *:[a]:hover:text-primary text-center text-xs text-balance *:[a]:underline *:[a]:underline-offset-4">
-        By clicking continue, you agree to our <a href="#">Terms of Service</a> and <a href="#">Privacy Policy</a>
+      <div className="text-muted-foreground text-center text-xs px-4 pb-6">
+        By clicking continue, you agree to our <a href="#">Terms</a> and <a href="#">Privacy Policy</a>
       </div>
     </div>
   );

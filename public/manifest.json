@@ -1,0 +1,20 @@
+{
+  "name": "NeexMeet",
+  "short_name": "NeexMeet",
+  "description": "AI-Powered Team Execution System",
+  "start_url": "/dashboard",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["productivity", "business", "social"],
+  "prefer_related_applications": false
+}

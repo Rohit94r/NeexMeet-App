@@ -52,3 +52,9 @@ The project follows a modular structure located in `src/modules/`, ensuring high
 
 ---
 Built with 🖤 by NeexMeet Team.
+ 
+ // opeen and run android studio 
+ //npm run dev is working 
+ //new terminal npx cap sync android 
+ //npx cap open 
+ 

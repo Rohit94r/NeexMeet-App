@@ -1,7 +1,7 @@
 "use client";
 
+import { memo, useState, useCallback, useMemo } from "react";
 import Link from "next/link";
-import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -10,12 +10,9 @@ import {
   UsersIcon,
   LockIcon,
   GlobeIcon,
-  MoreVerticalIcon,
-  PencilIcon,
-  TrashIcon,
-  StarIcon,
-  LoaderIcon,
   CalendarIcon,
+  LoaderIcon,
+  StarIcon,
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -28,7 +25,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -39,8 +35,68 @@ import {
 } from "@/components/ui/dialog";
 import { CreateRoomDialog } from "../components/create-room-dialog";
 import { JoinRoomDialog } from "../components/join-room-dialog";
+import { cn } from "@/lib/utils";
 
-export const RoomsView = () => {
+// Memoized room card for mobile
+const RoomCard = memo(function RoomCard({ 
+  room, 
+  isOwner,
+  onRename,
+  onDelete,
+}: { 
+  room: {
+    id: string;
+    name: string;
+    description: string | null;
+    isPrivate: boolean;
+    isStarred: boolean;
+    createdAt: string;
+  };
+  isOwner: boolean;
+  onRename: (id: string, name: string) => void;
+  onDelete: (id: string) => void;
+}) {
+  return (
+    <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm">
+      <Link 
+        href={`/rooms/${room.id}`} 
+        className="block p-4 touch-target active:bg-gray-50 transition-colors"
+      >
+        <div className="flex items-start gap-3">
+          <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+            <UsersIcon className="size-5 text-primary" />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2">
+              {room.isStarred && (
+                <StarIcon className="size-4 fill-amber-400 text-amber-400 shrink-0" />
+              )}
+              <h3 className="font-semibold text-base truncate">{room.name}</h3>
+            </div>
+            <p className="text-sm text-gray-500 truncate mt-1">
+              {room.description || "No description"}
+            </p>
+            <div className="flex items-center gap-3 mt-2">
+              <Badge variant="outline" className="text-[10px]">
+                {room.isPrivate ? (
+                  <><LockIcon className="size-3 mr-1" />Private</>
+                ) : (
+                  <><GlobeIcon className="size-3 mr-1" />Public</>
+                )}
+              </Badge>
+              <span className="text-xs text-gray-400 flex items-center gap-1">
+                <CalendarIcon className="size-3" />
+                {format(new Date(room.createdAt), "MMM d")}
+              </span>
+            </div>
+          </div>
+        </div>
+      </Link>
+    </div>
+  );
+});
+
+export const RoomsView = memo(function RoomsView() {
   const trpc = useTRPC();
   const { data: session } = authClient.useSession();
   const queryClient = useQueryClient();
@@ -50,75 +106,78 @@ export const RoomsView = () => {
   const [renameId, setRenameId] = useState("");
   const [renameName, setRenameName] = useState("");
 
-  const invalidate = () => queryClient.invalidateQueries(trpc.rooms.getMany.queryOptions());
+  const invalidate = useCallback(() => {
+    queryClient.invalidateQueries(trpc.rooms.getMany.queryOptions());
+  }, [queryClient, trpc.rooms.getMany]);
 
   const rename = useMutation(
     trpc.rooms.rename.mutationOptions({
-      onSuccess: () => { toast.success("Room renamed"); invalidate(); setRenameOpen(false); },
+      onSuccess: () => { 
+        toast.success("Room renamed"); 
+        invalidate(); 
+        setRenameOpen(false); 
+      },
       onError: (e) => toast.error(e.message),
     }),
   );
 
   const remove = useMutation(
     trpc.rooms.remove.mutationOptions({
-      onSuccess: () => { toast.success("Room deleted"); invalidate(); },
+      onSuccess: () => { 
+        toast.success("Room deleted"); 
+        invalidate(); 
+      },
       onError: (e) => toast.error(e.message),
     }),
   );
 
-  const toggleStar = useMutation(
-    trpc.rooms.toggleStar.mutationOptions({
-      onSuccess: () => invalidate(),
-      onError: (e) => toast.error(e.message),
-    }),
-  );
-
-  const openRename = (id: string, currentName: string) => {
+  const openRename = useCallback((id: string, currentName: string) => {
     setRenameId(id);
     setRenameName(currentName);
     setRenameOpen(true);
-  };
+  }, []);
 
-  // starred first, then by date
-  const sorted = [...(roomsList ?? [])].sort((a, b) => {
-    if (a.isStarred && !b.isStarred) return -1;
-    if (!a.isStarred && b.isStarred) return 1;
-    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
-  });
+  // Memoized sorted rooms
+  const sorted = useMemo(() => {
+    return [...(roomsList ?? [])].sort((a, b) => {
+      if (a.isStarred && !b.isStarred) return -1;
+      if (!a.isStarred && b.isStarred) return 1;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [roomsList]);
 
   return (
-    <div className="flex-1 py-4 px-4 md:px-8 flex flex-col gap-y-4 overflow-y-auto">
+    <div className="flex-1 pb-20 md:pb-6 bg-gray-50 min-h-screen">
       {/* Header */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Rooms</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            Persistent team spaces — meetings, tasks, and decisions in one place
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <JoinRoomDialog
-            trigger={
-              <Button variant="outline">
-                <LogInIcon className="size-4" />
-                Join Room
-              </Button>
-            }
-          />
-          <CreateRoomDialog
-            trigger={
-              <Button>
-                <PlusIcon className="size-4" />
-                New Room
-              </Button>
-            }
-          />
+      <div className="bg-white px-4 py-4 border-b border-gray-100">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h1 className="text-xl font-bold">Rooms</h1>
+            <p className="text-sm text-gray-500">{sorted.length} rooms</p>
+          </div>
+          <div className="flex gap-2">
+            <JoinRoomDialog
+              trigger={
+                <Button variant="outline" size="sm" className="touch-target">
+                  <LogInIcon className="size-4" />
+                </Button>
+              }
+            />
+            <CreateRoomDialog
+              trigger={
+                <Button size="sm" className="touch-target">
+                  <PlusIcon className="size-4 mr-1" />
+                  <span className="hidden sm:inline">New</span>
+                </Button>
+              }
+            />
+          </div>
         </div>
       </div>
 
       {/* Rename dialog */}
       <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
-        <DialogContent>
+        <DialogContent className="mx-4">
           <DialogHeader>
             <DialogTitle>Rename Room</DialogTitle>
           </DialogHeader>
@@ -127,12 +186,14 @@ export const RoomsView = () => {
               value={renameName}
               onChange={(e) => setRenameName(e.target.value)}
               placeholder="Room name"
+              className="touch-target"
             />
             <Button
               disabled={!renameName.trim() || rename.isPending}
               onClick={() => rename.mutate({ id: renameId, name: renameName.trim() })}
+              className="touch-target"
             >
-              {rename.isPending && <LoaderIcon className="size-4 animate-spin" />}
+              {rename.isPending && <LoaderIcon className="size-4 animate-spin mr-2" />}
               Save
             </Button>
           </div>
@@ -140,112 +201,29 @@ export const RoomsView = () => {
       </Dialog>
 
       {/* Content */}
-      {isPending ? (
-        <div className="py-12 text-center text-sm text-muted-foreground">Loading rooms...</div>
-      ) : sorted.length === 0 ? (
-        <div className="rounded-lg border bg-white px-4 py-16 text-center">
-          <UsersIcon className="size-10 text-muted-foreground mx-auto mb-3" />
-          <p className="font-medium">No rooms yet</p>
-          <p className="text-sm text-muted-foreground mt-1">
-            Create a room for your team or join one with an invite code.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
-          {sorted.map((room) => (
-            <div
+      <div className="p-3 space-y-3">
+        {isPending ? (
+          <div className="flex items-center justify-center py-12">
+            <LoaderIcon className="size-8 animate-spin text-primary" />
+          </div>
+        ) : sorted.length === 0 ? (
+          <div className="bg-white rounded-xl border border-gray-100 p-8 text-center">
+            <UsersIcon className="size-10 text-gray-300 mx-auto mb-3" />
+            <p className="font-medium text-gray-600">No rooms yet</p>
+            <p className="text-sm text-gray-400 mt-1">Create a room for your team</p>
+          </div>
+        ) : (
+          sorted.map((room) => (
+            <RoomCard
               key={room.id}
-              className="rounded-2xl border-2 bg-white flex flex-col hover:shadow-xl hover:border-primary/20 transition-all duration-300 min-h-[220px]"
-            >
-              {/* Card top — clickable */}
-              <Link href={`/rooms/${room.id}`} className="flex flex-col gap-4 px-6 pt-6 pb-5 flex-1">
-                {/* Icon + name row */}
-                <div className="flex items-start gap-4">
-                  <div className="rounded-2xl bg-primary/5 p-4 shrink-0 shadow-sm border border-primary/10">
-                    <UsersIcon className="size-6 text-primary" />
-                  </div>
-                  <div className="min-w-0 flex-1 pt-1">
-                    <div className="flex items-start gap-2 flex-wrap">
-                      {room.isStarred && (
-                        <StarIcon className="size-4 fill-amber-400 text-amber-400 shrink-0 mt-1" />
-                      )}
-                      <h3 className="font-bold text-xl leading-tight text-foreground break-words">
-                        {room.name}
-                      </h3>
-                    </div>
-                    <p className="text-xs font-medium text-muted-foreground uppercase tracking-widest mt-1.5 opacity-70">
-                      {room.isPrivate ? "Private space" : "Public space"}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Description */}
-                {room.description ? (
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    {room.description}
-                  </p>
-                ) : (
-                  <p className="text-sm text-muted-foreground/40 italic">No description provided</p>
-                )}
-              </Link>
-
-              {/* Card footer */}
-              <div className="flex items-center justify-between px-6 py-4 border-t bg-slate-50/50 rounded-b-2xl">
-                <div className="flex items-center gap-4">
-                  <Badge variant="secondary" className="px-3 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-white border">
-                    {room.isPrivate
-                      ? <><LockIcon className="size-3 mr-1" />Private</>
-                      : <><GlobeIcon className="size-3 mr-1" />Public</>
-                    }
-                  </Badge>
-                  <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                    <CalendarIcon className="size-3.5 opacity-60" />
-                    {format(new Date(room.createdAt), "MMM d, yyyy")}
-                  </span>
-                </div>
-
-                {/* Three-dot menu — only for owner */}
-                {room.ownerId === session?.user?.id && (
-                  <DropdownMenu modal={false}>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="size-8 p-0 text-muted-foreground hover:text-foreground"
-                        onClick={(e) => e.preventDefault()}
-                      >
-                        <MoreVerticalIcon className="size-4" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end" className="w-44">
-                      <DropdownMenuItem
-                        onClick={(e) => { e.preventDefault(); toggleStar.mutate({ id: room.id, isStarred: !room.isStarred }); }}
-                      >
-                        <StarIcon className={`size-4 ${room.isStarred ? "fill-amber-400 text-amber-400" : ""}`} />
-                        {room.isStarred ? "Unstar" : "Star"}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        onClick={(e) => { e.preventDefault(); openRename(room.id, room.name); }}
-                      >
-                        <PencilIcon className="size-4" />
-                        Rename
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem
-                        className="text-red-600 focus:text-red-600"
-                        onClick={(e) => { e.preventDefault(); remove.mutate({ id: room.id }); }}
-                      >
-                        <TrashIcon className="size-4" />
-                        Delete
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+              room={room}
+              isOwner={room.ownerId === session?.user?.id}
+              onRename={openRename}
+              onDelete={(id) => remove.mutate({ id })}
+            />
+          ))
+        )}
+      </div>
     </div>
   );
-};
+});
