@@ -10,11 +10,13 @@ import {
   UsersIcon,
   LockIcon,
   GlobeIcon,
-  CalendarIcon,
   LoaderIcon,
   StarIcon,
+  MoreVerticalIcon,
+  PencilIcon,
+  TrashIcon,
 } from "lucide-react";
-import { format } from "date-fns";
+import { motion, AnimatePresence } from "framer-motion";
 
 import { useTRPC } from "@/trpc/client";
 import { authClient } from "@/lib/auth-client";
@@ -37,62 +39,90 @@ import { CreateRoomDialog } from "../components/create-room-dialog";
 import { JoinRoomDialog } from "../components/join-room-dialog";
 import { cn } from "@/lib/utils";
 
-// Memoized room card for mobile
+import { inferRouterOutputs } from "@trpc/server";
+import { AppRouter } from "@/trpc/routers/_app";
+
+type RouterOutput = inferRouterOutputs<AppRouter>;
+type Room = RouterOutput["rooms"]["getMany"][number];
+
 const RoomCard = memo(function RoomCard({ 
   room, 
   isOwner,
   onRename,
   onDelete,
 }: { 
-  room: {
-    id: string;
-    name: string;
-    description: string | null;
-    isPrivate: boolean;
-    isStarred: boolean;
-    createdAt: string;
-  };
+  room: Room;
   isOwner: boolean;
   onRename: (id: string, name: string) => void;
   onDelete: (id: string) => void;
 }) {
   return (
-    <div className="bg-white rounded-xl border border-gray-100 overflow-hidden shadow-sm">
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="group relative bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden active:scale-[0.98] transition-all"
+    >
       <Link 
         href={`/rooms/${room.id}`} 
-        className="block p-4 touch-target active:bg-gray-50 transition-colors"
+        className="flex items-center gap-4 p-5"
       >
-        <div className="flex items-start gap-3">
-          <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-            <UsersIcon className="size-5 text-primary" />
+        <div className="relative">
+          <div className="size-14 rounded-2xl bg-primary/10 flex items-center justify-center text-primary border border-primary/20 shadow-inner">
+            <UsersIcon className="size-7" />
           </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2">
-              {room.isStarred && (
-                <StarIcon className="size-4 fill-amber-400 text-amber-400 shrink-0" />
-              )}
-              <h3 className="font-semibold text-base truncate">{room.name}</h3>
+          {room.isPrivate && (
+            <div className="absolute -top-1 -right-1 size-6 rounded-full bg-white shadow-sm flex items-center justify-center border border-gray-100">
+               <LockIcon className="size-3 text-gray-500" />
             </div>
-            <p className="text-sm text-gray-500 truncate mt-1">
-              {room.description || "No description"}
-            </p>
-            <div className="flex items-center gap-3 mt-2">
-              <Badge variant="outline" className="text-[10px]">
-                {room.isPrivate ? (
-                  <><LockIcon className="size-3 mr-1" />Private</>
-                ) : (
-                  <><GlobeIcon className="size-3 mr-1" />Public</>
-                )}
-              </Badge>
-              <span className="text-xs text-gray-400 flex items-center gap-1">
-                <CalendarIcon className="size-3" />
-                {format(new Date(room.createdAt), "MMM d")}
-              </span>
-            </div>
+          )}
+        </div>
+
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-1.5 mb-0.5">
+            <h3 className="font-black text-gray-900 truncate leading-tight tracking-tight">{room.name}</h3>
+            {room.isStarred && (
+              <StarIcon className="size-3.5 fill-amber-400 text-amber-400" />
+            )}
+          </div>
+          <p className="text-xs font-bold text-gray-400 truncate uppercase tracking-widest leading-none">
+            {room.description || "Active Workspace"}
+          </p>
+          
+          <div className="flex items-center gap-3 mt-3">
+             <div className="flex -space-x-1.5">
+                {[1, 2, 3].map((i) => (
+                  <div key={i} className="size-6 rounded-full bg-gray-100 border-2 border-white flex items-center justify-center text-[8px] font-black text-gray-400">
+                    {i}
+                  </div>
+                ))}
+             </div>
+             <span className="text-[10px] font-black text-primary uppercase tracking-tighter">12 Active</span>
           </div>
         </div>
       </Link>
-    </div>
+
+      <div className="absolute top-4 right-4">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="size-9 rounded-full hover:bg-gray-50 active:scale-95 transition-transform">
+              <MoreVerticalIcon className="size-4 text-gray-400" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="rounded-2xl min-w-[160px]">
+            <DropdownMenuItem onClick={() => onRename(room.id, room.name)} className="rounded-xl font-bold py-3">
+              <PencilIcon className="size-4 mr-2" />
+              Rename
+            </DropdownMenuItem>
+            {isOwner && (
+              <DropdownMenuItem onClick={() => onDelete(room.id)} className="rounded-xl font-bold py-3 text-red-600 focus:text-red-700">
+                <TrashIcon className="size-4 mr-2" />
+                Delete Room
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </motion.div>
   );
 });
 
@@ -137,7 +167,6 @@ export const RoomsView = memo(function RoomsView() {
     setRenameOpen(true);
   }, []);
 
-  // Memoized sorted rooms
   const sorted = useMemo(() => {
     return [...(roomsList ?? [])].sort((a, b) => {
       if (a.isStarred && !b.isStarred) return -1;
@@ -147,81 +176,102 @@ export const RoomsView = memo(function RoomsView() {
   }, [roomsList]);
 
   return (
-    <div className="flex-1 pb-20 md:pb-6 bg-gray-50 min-h-screen">
+    <div className="flex-1 bg-gray-50/50 min-h-screen">
       {/* Header */}
-      <div className="bg-white px-4 py-4 border-b border-gray-100">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h1 className="text-xl font-bold">Rooms</h1>
-            <p className="text-sm text-gray-500">{sorted.length} rooms</p>
+      <div className="bg-white/80 backdrop-blur-lg sticky top-0 z-30 px-4 py-8 border-b border-gray-100 overflow-hidden">
+        <motion.div 
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          className="flex flex-col gap-6"
+        >
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-3xl font-black text-gray-900 tracking-tighter">Rooms</h1>
+              <p className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em]">{sorted.length} Workspaces Found</p>
+            </div>
+            
+            <div className="flex gap-2">
+              <JoinRoomDialog
+                trigger={
+                  <Button variant="outline" className="size-12 rounded-2xl border-gray-100 hover:bg-gray-50 active:scale-95 transition-all shadow-sm">
+                    <LogInIcon className="size-6 text-gray-900 pr-0.5" />
+                  </Button>
+                }
+              />
+              <CreateRoomDialog
+                trigger={
+                  <Button className="size-12 rounded-2xl bg-primary hover:bg-primary shadow-xl shadow-primary/20 active:scale-95 transition-all">
+                    <PlusIcon className="size-7" strokeWidth={3} />
+                  </Button>
+                }
+              />
+            </div>
           </div>
-          <div className="flex gap-2">
-            <JoinRoomDialog
-              trigger={
-                <Button variant="outline" size="sm" className="touch-target">
-                  <LogInIcon className="size-4" />
-                </Button>
-              }
-            />
-            <CreateRoomDialog
-              trigger={
-                <Button size="sm" className="touch-target">
-                  <PlusIcon className="size-4 mr-1" />
-                  <span className="hidden sm:inline">New</span>
-                </Button>
-              }
+
+          <div className="relative group">
+            <GlobeIcon className="absolute left-4 top-1/2 -translate-y-1/2 size-4 text-gray-400" />
+            <Input 
+              placeholder="Search workspaces..." 
+              className="h-14 rounded-2xl bg-gray-50 border-gray-100 pl-11 font-bold focus:ring-primary/20 transition-all"
             />
           </div>
-        </div>
+        </motion.div>
       </div>
 
       {/* Rename dialog */}
       <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
-        <DialogContent className="mx-4">
+        <DialogContent className="rounded-[2.5rem] sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Rename Room</DialogTitle>
+            <DialogTitle className="text-xl font-black tracking-tight">Rename Workspace</DialogTitle>
           </DialogHeader>
-          <div className="flex flex-col gap-3 pt-2">
+          <div className="flex flex-col gap-4 py-4">
             <Input
               value={renameName}
               onChange={(e) => setRenameName(e.target.value)}
               placeholder="Room name"
-              className="touch-target"
+              className="h-14 rounded-2xl bg-gray-50 border-gray-100 font-bold px-4"
             />
             <Button
               disabled={!renameName.trim() || rename.isPending}
               onClick={() => rename.mutate({ id: renameId, name: renameName.trim() })}
-              className="touch-target"
+              className="h-14 rounded-3xl font-black tracking-widest"
             >
-              {rename.isPending && <LoaderIcon className="size-4 animate-spin mr-2" />}
-              Save
+              {rename.isPending && <LoaderIcon className="size-5 animate-spin mr-2" />}
+              CONFIRM RENAME
             </Button>
           </div>
         </DialogContent>
       </Dialog>
 
       {/* Content */}
-      <div className="p-3 space-y-3">
+      <div className="p-4 space-y-4 pb-32">
         {isPending ? (
-          <div className="flex items-center justify-center py-12">
-            <LoaderIcon className="size-8 animate-spin text-primary" />
+          <div className="flex flex-col items-center justify-center py-24 space-y-4">
+            <LoaderIcon className="size-10 animate-spin text-primary" strokeWidth={3} />
+            <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Entering the lobby...</p>
           </div>
         ) : sorted.length === 0 ? (
-          <div className="bg-white rounded-xl border border-gray-100 p-8 text-center">
-            <UsersIcon className="size-10 text-gray-300 mx-auto mb-3" />
-            <p className="font-medium text-gray-600">No rooms yet</p>
-            <p className="text-sm text-gray-400 mt-1">Create a room for your team</p>
+          <div className="bg-white rounded-[3rem] border border-dashed border-gray-200 py-20 text-center space-y-4">
+            <div className="size-20 bg-gray-50 rounded-[2rem] flex items-center justify-center mx-auto">
+              <UsersIcon className="size-10 text-gray-200" />
+            </div>
+            <div>
+              <p className="font-black text-gray-900 tracking-tight">No Active Rooms</p>
+              <p className="text-xs font-bold text-gray-400 uppercase tracking-widest mt-1">Start by creating a workspace</p>
+            </div>
           </div>
         ) : (
-          sorted.map((room) => (
-            <RoomCard
-              key={room.id}
-              room={room}
-              isOwner={room.ownerId === session?.user?.id}
-              onRename={openRename}
-              onDelete={(id) => remove.mutate({ id })}
-            />
-          ))
+          <div className="grid grid-cols-1 gap-4">
+            {sorted.map((room) => (
+              <RoomCard
+                key={room.id}
+                room={room}
+                isOwner={room.ownerId === session?.user?.id}
+                onRename={openRename}
+                onDelete={(id) => remove.mutate({ id })}
+              />
+            ))}
+          </div>
         )}
       </div>
     </div>

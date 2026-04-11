@@ -5,9 +5,10 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { 
   PlusIcon, TrashIcon, SparklesIcon, LoaderIcon, CalendarIcon, UserIcon, 
-  FingerprintIcon, EyeIcon, InfoIcon, CheckCircle2Icon
+  InfoIcon, CheckCircle2Icon, CircleIcon
 } from "lucide-react";
 import { format } from "date-fns";
+import { motion, AnimatePresence } from "framer-motion";
 
 import { cn } from "@/lib/utils";
 import { useTRPC } from "@/trpc/client";
@@ -15,12 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import {
   Select,
   SelectContent,
@@ -36,27 +31,19 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-const statusColors = {
-  todo: "bg-slate-100 text-slate-700 border-slate-200",
-  in_progress: "bg-blue-50 text-blue-700 border-blue-200",
-  done: "bg-emerald-50 text-emerald-700 border-emerald-200",
-};
-
 const priorityColors = {
-  low: "bg-gray-100 text-gray-600 border-gray-200",
-  medium: "bg-amber-50 text-amber-700 border-amber-200",
-  high: "bg-red-50 text-red-700 border-red-200",
+  low: "bg-gray-50 text-gray-500 border-gray-100",
+  medium: "bg-amber-50 text-amber-600 border-amber-100",
+  high: "bg-red-50 text-red-600 border-red-100",
 };
 
-const statusLabel = { todo: "To Do", in_progress: "In Progress", done: "Done" };
+import { inferRouterOutputs } from "@trpc/server";
+import { AppRouter } from "@/trpc/routers/_app";
 
-interface Props {
-  meetingId?: string;
-  roomId?: string;
-  showExtract?: boolean;
-}
+type RouterOutput = inferRouterOutputs<AppRouter>;
+type Task = RouterOutput["workspace"]["tasks"]["getMany"][number];
 
-export const TasksPanel = ({ meetingId, roomId, showExtract = false }: Props) => {
+export const TasksPanel = ({ meetingId, roomId, showExtract = false }: { meetingId?: string; roomId?: string; showExtract?: boolean }) => {
   const trpc = useTRPC();
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -64,8 +51,7 @@ export const TasksPanel = ({ meetingId, roomId, showExtract = false }: Props) =>
   const [title, setTitle] = useState("");
   const [assigneeName, setAssigneeName] = useState("");
   const [priority, setPriority] = useState<"low" | "medium" | "high">("medium");
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [selectedTask, setSelectedTask] = useState<any>(null);
+  const [selectedTask, setSelectedTask] = useState<Task | null>(null);
   const [infoModalOpen, setInfoModalOpen] = useState(false);
 
   const tasks = useQuery(
@@ -75,19 +61,6 @@ export const TasksPanel = ({ meetingId, roomId, showExtract = false }: Props) =>
       roomId: roomId ?? undefined,
     }),
   );
-
-  const { data: attendanceData } = useQuery(
-    trpc.presence.getByRoom.queryOptions(
-      { roomId: roomId as string, date: format(new Date(), "yyyy-MM-dd") },
-      { enabled: !!roomId }
-    )
-  );
-
-  const getAssigneePresence = (name: string | null) => {
-    if (!name || !attendanceData?.attendance) return null;
-    const record = attendanceData.attendance.find(a => a.user.name.toLowerCase() === name.toLowerCase());
-    return record?.status || null;
-  };
 
   const invalidate = () =>
     queryClient.invalidateQueries(trpc.workspace.tasks.getMany.queryOptions({}));
@@ -116,284 +89,241 @@ export const TasksPanel = ({ meetingId, roomId, showExtract = false }: Props) =>
   const extractTasks = useMutation(
     trpc.workspace.tasks.extractFromMeeting.mutationOptions({
       onSuccess: (data) => {
-        toast.success(`${data.length} tasks extracted from meeting`);
+        toast.success(`${data.length} tasks extracted`);
         invalidate();
       },
       onError: (e) => toast.error(e.message),
     }),
   );
 
-  return (
-    <div className="flex flex-col gap-6">
-      {/* Attendance Summary Bar (for visibility) */}
-      {roomId && attendanceData?.attendance && attendanceData.attendance.length > 0 && (
-        <div className="bg-slate-50/80 border-2 rounded-2xl p-4 flex flex-col md:flex-row items-center justify-between gap-4 shadow-sm backdrop-blur-sm animate-in slide-in-from-top-4 duration-500">
-          <div className="flex items-center gap-3">
-             <div className="size-10 rounded-full bg-primary/10 flex items-center justify-center border-2 border-primary/20 shadow-inner">
-                <FingerprintIcon className="size-5 text-primary" />
-             </div>
-              <div>
-                <h3 className="text-sm font-bold tracking-tight">Today&apos;s Presence</h3>
-                <p className="text-[10px] text-muted-foreground font-bold uppercase opacity-60 tracking-wider">Verified Team Snapshot</p>
-              </div>
-          </div>
-          <div className="flex items-center gap-3 overflow-x-auto pb-1 no-scrollbar max-w-full">
-             {attendanceData.attendance.map((att) => (
-                <TooltipProvider key={att.user.id}>
-                   <Tooltip>
-                      <TooltipTrigger asChild>
-                         <div className="flex items-center gap-1.5 p-1 px-2 rounded-full bg-white border-2 hover:border-primary/30 transition-all cursor-default">
-                            <div className="relative">
-                               <Avatar className="size-6 rounded-lg pointer-events-none border ring-1 ring-slate-100">
-                                  <AvatarImage src={att.user.image || ""} />
-                                  <AvatarFallback className="text-[10px] font-bold uppercase rounded-lg bg-slate-50">{att.user.name.charAt(0)}</AvatarFallback>
-                               </Avatar>
-                               <div className={cn(
-                                  "absolute -bottom-0.5 -right-0.5 size-2 rounded-full border border-white",
-                                  att.status === "present" ? "bg-emerald-500" :
-                                  att.status === "late" ? "bg-amber-500" : "bg-red-500"
-                               )} />
-                            </div>
-                            <span className="text-[10px] font-bold text-slate-600 truncate max-w-[60px]">{att.user.name}</span>
-                         </div>
-                      </TooltipTrigger>
-                      <TooltipContent>
-                         <p className="text-xs font-bold uppercase tracking-tight">{att.user.name} ({att.status})</p>
-                      </TooltipContent>
-                   </Tooltip>
-                </TooltipProvider>
-             ))}
-          </div>
-        </div>
-      )}
+  const toggleDone = (task: Task) => {
+    const newStatus = task.status === "done" ? "todo" : "done";
+    updateTask.mutate({ id: task.id, status: newStatus });
+  };
 
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <Select value={statusFilter} onValueChange={setStatusFilter}>
-          <SelectTrigger className="w-36 h-8 text-sm">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All tasks</SelectItem>
-            <SelectItem value="todo">To Do</SelectItem>
-            <SelectItem value="in_progress">In Progress</SelectItem>
-            <SelectItem value="done">Done</SelectItem>
-          </SelectContent>
-        </Select>
-        <div className="flex gap-2">
-          {showExtract && meetingId && (
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={extractTasks.isPending}
-              className="hover:bg-primary/5 hover:text-primary transition-all duration-300"
-              onClick={() => extractTasks.mutate({ meetingId })}
+  return (
+    <div className="flex flex-col gap-6 pb-24">
+      {/* Header Controls */}
+      <div className="flex items-center justify-between gap-3 overflow-hidden">
+        <div className="flex-1 overflow-x-auto no-scrollbar flex gap-2">
+          {["all", "todo", "in_progress", "done"].map((status) => (
+            <button
+              key={status}
+              onClick={() => setStatusFilter(status)}
+              className={cn(
+                "px-4 py-2 rounded-full text-[10px] font-black uppercase tracking-widest transition-all",
+                statusFilter === status 
+                  ? "bg-gray-900 text-white shadow-lg" 
+                  : "bg-gray-100 text-gray-500 hover:bg-gray-200"
+              )}
             >
-              {extractTasks.isPending ? <LoaderIcon className="size-4 animate-spin" /> : <SparklesIcon className="size-4" />}
-              Extract with AI
-            </Button>
-          )}
-          <Dialog open={newTaskOpen} onOpenChange={setNewTaskOpen}>
-            <DialogTrigger asChild>
-              <Button size="sm" className="shadow-md hover:shadow-lg transition-all active:scale-95">
-                <PlusIcon className="size-4" />
-                Add Task
-              </Button>
-            </DialogTrigger>
-            <DialogContent>
-              <DialogHeader><DialogTitle>New Task</DialogTitle></DialogHeader>
-              <div className="flex flex-col gap-3 pt-2">
-                <Input placeholder="Task title" value={title} onChange={(e) => setTitle(e.target.value)} />
-                <Input placeholder="Assignee name (optional)" value={assigneeName} onChange={(e) => setAssigneeName(e.target.value)} />
-                <Select value={priority} onValueChange={(v) => setPriority(v as "low" | "medium" | "high")}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="low">Low priority</SelectItem>
-                    <SelectItem value="medium">Medium priority</SelectItem>
-                    <SelectItem value="high">High priority</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button
-                  disabled={!title.trim() || createTask.isPending}
-                  onClick={() => createTask.mutate({ title, assigneeName: assigneeName || null, priority, meetingId: meetingId ?? null, roomId: roomId ?? null })}
-                  className="w-full"
-                >
-                  {createTask.isPending ? <LoaderIcon className="size-4 animate-spin mr-2" /> : null}
-                  Create Task
-                </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
+              {status}
+            </button>
+          ))}
         </div>
       </div>
 
-      <Dialog open={infoModalOpen} onOpenChange={setInfoModalOpen}>
-        <DialogContent className="max-w-md">
+      <div className="grid grid-cols-1 gap-3">
+        {showExtract && meetingId && (
+          <Button
+            variant="outline"
+            disabled={extractTasks.isPending}
+            className="h-14 rounded-3xl border-2 border-dashed border-primary/20 bg-primary/5 text-primary font-bold hover:bg-primary/10 transition-all group"
+            onClick={() => extractTasks.mutate({ meetingId })}
+          >
+            {extractTasks.isPending ? <LoaderIcon className="size-5 animate-spin mr-2" /> : <SparklesIcon className="size-5 mr-2 group-hover:scale-110 transition-transform" />}
+            AI EXTRACT FROM MEETING
+          </Button>
+        )}
+
+        <Button 
+          onClick={() => setNewTaskOpen(true)}
+          className="h-14 rounded-3xl font-black tracking-widest bg-gray-900 hover:bg-black shadow-xl "
+        >
+          <PlusIcon className="size-5 mr-2" strokeWidth={3} />
+          ADD NEW TASK
+        </Button>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <AnimatePresence mode="popLayout" initial={false}>
+          {tasks.isPending ? (
+            Array.from({ length: 3 }).map((_, i) => (
+              <div key={i} className="h-24 bg-gray-50 rounded-3xl animate-pulse" />
+            ))
+          ) : tasks.data?.length === 0 ? (
+            <div className="py-20 text-center space-y-3 bg-gray-50 rounded-[3rem] border border-dashed border-gray-200">
+              <CheckCircle2Icon className="size-10 text-gray-200 mx-auto" />
+              <p className="font-bold text-gray-400 uppercase tracking-widest text-[10px]">Zero Pending Actions</p>
+            </div>
+          ) : (
+            tasks.data?.map((task) => (
+              <motion.div
+                key={task.id}
+                layout
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, x: -20 }}
+                className={cn(
+                  "group relative overflow-hidden bg-white rounded-3xl border border-gray-100 shadow-sm active:shadow-md transition-all",
+                  task.status === "done" && "bg-gray-50 opacity-60"
+                )}
+              >
+                <div className="p-4 flex items-start gap-3">
+                  {/* Status Circle */}
+                  <button 
+                    onClick={() => toggleDone(task)}
+                    className="mt-1 size-6 rounded-full flex items-center justify-center transition-colors active:scale-90"
+                  >
+                    {task.status === "done" ? (
+                      <CheckCircle2Icon className="size-6 text-green-500" />
+                    ) : (
+                      <CircleIcon className="size-6 text-gray-200" />
+                    )}
+                  </button>
+
+                  <div className="flex-1 min-w-0" onClick={() => { setSelectedTask(task); setInfoModalOpen(task.status === 'done'); }}>
+                    <p className={cn(
+                      "font-bold text-gray-900 leading-tight mb-2 truncate-2-lines transition-all",
+                      task.status === "done" && "line-through text-gray-400"
+                    )}>
+                      {task.title}
+                    </p>
+                    
+                    <div className="flex flex-wrap items-center gap-2">
+                       {task.priority && (
+                        <Badge variant="outline" className={cn("text-[8px] font-black px-2 py-0 border-none uppercase tracking-wider", priorityColors[task.priority as keyof typeof priorityColors])}>
+                          {task.priority}
+                        </Badge>
+                       )}
+                       {task.assigneeName && (
+                        <div className="flex items-center gap-1 py-0.5 px-2 rounded-full bg-gray-50 border border-gray-100">
+                          <UserIcon className="size-3 text-gray-400" />
+                          <span className="text-[9px] font-bold text-gray-500 uppercase">{task.assigneeName}</span>
+                        </div>
+                       )}
+                       {task.dueDate && (
+                        <div className="flex items-center gap-1 text-[9px] font-bold text-gray-400 uppercase">
+                          <CalendarIcon className="size-3" />
+                          {format(new Date(task.dueDate), "MMM d")}
+                        </div>
+                       )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    {task.status === "done" && (
+                      <button onClick={() => { setSelectedTask(task); setInfoModalOpen(true); }} className="size-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center active:bg-emerald-100">
+                        <InfoIcon className="size-4" />
+                      </button>
+                    )}
+                    <button 
+                      onClick={() => removeTask.mutate({ id: task.id })}
+                      className="size-8 rounded-full bg-gray-50 text-gray-400 flex items-center justify-center hover:bg-red-50 hover:text-red-500 transition-colors"
+                    >
+                      <TrashIcon className="size-4" />
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            ))
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* New Task Dialog (Native Mobile Style) */}
+      <Dialog open={newTaskOpen} onOpenChange={setNewTaskOpen}>
+        <DialogContent className="max-w-md sm:rounded-[2rem]">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <InfoIcon className="size-5 text-primary" />
-              Task Completion Details
-            </DialogTitle>
+            <DialogTitle className="text-xl font-black tracking-tight">New Action Item</DialogTitle>
           </DialogHeader>
-          {selectedTask && (
-            <div className="flex flex-col gap-6 py-4">
+          <div className="flex flex-col gap-4 py-4">
+            <div className="space-y-1">
+              <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-2">What needs doing?</label>
+              <Input 
+                placeholder="Buy the milk, Sync with Steve..." 
+                value={title} 
+                onChange={(e) => setTitle(e.target.value)}
+                className="h-14 rounded-2xl bg-gray-50 border-gray-100 px-4 font-bold focus:ring-primary/20 focus:border-primary transition-all"
+              />
+            </div>
+            
+            <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
-                <p className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">Task</p>
-                <p className="text-lg font-bold">{selectedTask.title}</p>
+                <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-2">Assigned To</label>
+                <Input 
+                  placeholder="Person name" 
+                  value={assigneeName} 
+                  onChange={(e) => setAssigneeName(e.target.value)}
+                  className="h-12 rounded-2xl bg-gray-50 border-gray-100 font-bold"
+                />
               </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Assigned To</p>
-                  <div className="flex items-center gap-2">
-                     <div className="size-8 rounded-full bg-slate-100 flex items-center justify-center">
-                        <UserIcon className="size-4 text-slate-500" />
-                     </div>
-                     <span className="font-medium">{selectedTask.assigneeName || "Unassigned"}</span>
-                  </div>
-                </div>
-                <div className="space-y-1">
-                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">Priority</p>
-                   <Badge className={cn("capitalize", priorityColors[selectedTask.priority as keyof typeof priorityColors])}>
-                      {selectedTask.priority}
-                   </Badge>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-100 space-y-4">
-                <div className="flex items-center gap-3">
-                   <div className="size-10 rounded-full bg-emerald-500 flex items-center justify-center shadow-lg shadow-emerald-200">
-                      <CheckCircle2Icon className="size-6 text-white" />
-                   </div>
-                   <div>
-                      <p className="text-xs font-bold text-emerald-800 uppercase tracking-tight">Status: Completed</p>
-                      <p className="text-sm text-emerald-600 font-medium">Successfully executed</p>
-                   </div>
-                </div>
-
-                <div className="space-y-3 pt-2">
-                  <div className="flex items-center justify-between">
-                     <span className="text-xs font-medium text-emerald-700">Completed By</span>
-                     <div className="flex items-center gap-2 bg-white px-3 py-1 rounded-full border border-emerald-100 shadow-sm">
-                        <Avatar className="size-5">
-                           <AvatarImage src={selectedTask.completedByUser?.image || ""} />
-                           <AvatarFallback className="text-[8px]">{selectedTask.completedByUser?.name?.charAt(0) || "?"}</AvatarFallback>
-                        </Avatar>
-                        <span className="text-xs font-bold">{selectedTask.completedByUser?.name || "System"}</span>
-                     </div>
-                  </div>
-                  <div className="flex items-center justify-between">
-                     <span className="text-xs font-medium text-emerald-700">Completion Time</span>
-                     <span className="text-xs font-bold text-emerald-900">
-                        {selectedTask.completedAt ? format(new Date(selectedTask.completedAt), "MMM d, h:mm a") : "N/A"}
-                     </span>
-                  </div>
-                </div>
+              <div className="space-y-1">
+                <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-2">Priority</label>
+                <Select value={priority} onValueChange={(v) => setPriority(v as any)}>
+                  <SelectTrigger className="h-12 rounded-2xl bg-gray-50 border-gray-100 font-bold">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="rounded-2xl">
+                    <SelectItem value="low">Low</SelectItem>
+                    <SelectItem value="medium">Medium</SelectItem>
+                    <SelectItem value="high">High</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
-          )}
+
+            <Button
+              disabled={!title.trim() || createTask.isPending}
+              onClick={() => createTask.mutate({ title, assigneeName: assigneeName || null, priority, meetingId: meetingId ?? null, roomId: roomId ?? null })}
+              className="mt-4 h-14 rounded-3xl font-black tracking-widest bg-primary hover:bg-primary shadow-xl shadow-primary/20"
+            >
+              {createTask.isPending ? <LoaderIcon className="size-5 animate-spin mr-2" /> : null}
+              CONFIRM TASK
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
 
-      <div className="flex flex-col gap-2">
-        {tasks.isPending ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">Loading tasks...</div>
-        ) : tasks.data?.length === 0 ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">
-            No tasks yet. {showExtract ? "Use \"Extract with AI\" to auto-generate from meeting." : "Add your first task."}
-          </div>
-        ) : (
-          tasks.data?.map((task) => (
-            <div 
-              key={task.id} 
-              className={cn(
-                "group flex items-start justify-between gap-3 rounded-2xl border-2 bg-white px-5 py-4 transition-all duration-300 hover:shadow-md hover:border-primary/20",
-                task.status === "done" && "bg-slate-50/50"
-              )}
-            >
-              <div className="flex flex-col gap-2 min-w-0">
-                <p className={cn(
-                  "text-sm font-semibold tracking-tight transition-all",
-                  task.status === "done" ? "line-through text-muted-foreground opacity-60" : "text-slate-900"
-                )}>
-                  {task.title}
-                </p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="outline" className={cn("text-[10px] font-bold uppercase tracking-wider px-2 py-0", statusColors[task.status as keyof typeof statusColors])}>
-                    {statusLabel[task.status as keyof typeof statusLabel]}
-                  </Badge>
-                  <Badge variant="outline" className={cn("text-[10px] font-bold uppercase tracking-wider px-2 py-0", priorityColors[task.priority as keyof typeof priorityColors])}>
-                    {task.priority}
-                  </Badge>
-                  {task.assigneeName && (
-                    <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white border shadow-sm transition-all group-hover:border-primary/30">
-                      {roomId && getAssigneePresence(task.assigneeName) && (
-                         <div className="flex items-center mr-0.5">
-                            <div className={cn(
-                               "size-2 rounded-full",
-                               getAssigneePresence(task.assigneeName) === "present" ? "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]" :
-                               getAssigneePresence(task.assigneeName) === "late" ? "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]" : 
-                               "bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.5)]"
-                            )} />
-                         </div>
-                      )}
-                      <UserIcon className="size-3 text-muted-foreground/60" />
-                      <span className="text-[10px] font-bold text-slate-700">{task.assigneeName}</span>
+      {/* Info Modal */}
+      <Dialog open={infoModalOpen} onOpenChange={setInfoModalOpen}>
+        <DialogContent className="rounded-[2rem] max-w-sm">
+           {selectedTask && (
+             <div className="space-y-6 pt-4">
+               <div className="flex items-center gap-3">
+                  <div className="size-12 rounded-2xl bg-emerald-500 text-white flex items-center justify-center">
+                    <CheckCircle2Icon className="size-7" />
+                  </div>
+                  <div>
+                    <h3 className="font-black text-lg tracking-tight leading-none mb-1">Task Completed</h3>
+                    <p className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Documentation Log</p>
+                  </div>
+               </div>
+
+               <div className="p-5 bg-gray-50 rounded-3xl border border-gray-100 space-y-4">
+                  <div className="space-y-1">
+                    <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Title</p>
+                    <p className="font-bold text-gray-900 leading-tight">{selectedTask.title}</p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1">
+                      <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Assignee</p>
+                      <p className="font-bold text-gray-700">{selectedTask.assigneeName || "Shared"}</p>
                     </div>
-                  )}
-                  {task.dueDate && (
-                    <span className="flex items-center gap-1 text-[10px] font-bold text-muted-foreground/60 uppercase tracking-tight">
-                      <CalendarIcon className="size-3" />{format(new Date(task.dueDate), "MMM d")}
-                    </span>
-                  )}
-                </div>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                {task.status === "done" && (
-                   <TooltipProvider>
-                      <Tooltip>
-                         <TooltipTrigger asChild>
-                            <Button
-                               size="sm"
-                               variant="outline"
-                               className="size-8 p-0 rounded-full border-emerald-200 text-emerald-600 hover:bg-emerald-50 hover:text-emerald-700 transition-all opacity-80 group-hover:opacity-100"
-                               onClick={() => { setSelectedTask(task); setInfoModalOpen(true); }}
-                            >
-                               <EyeIcon className="size-4" />
-                            </Button>
-                         </TooltipTrigger>
-                         <TooltipContent>
-                            <p className="text-xs font-bold uppercase">View Completion Activity</p>
-                         </TooltipContent>
-                      </Tooltip>
-                   </TooltipProvider>
-                )}
-                
-                <Select
-                  value={task.status}
-                  onValueChange={(v) => updateTask.mutate({ id: task.id, status: v as "todo" | "in_progress" | "done" })}
-                >
-                  <SelectTrigger className="h-8 w-32 text-xs font-bold uppercase tracking-wider rounded-xl shadow-sm border-2">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="todo">To Do</SelectItem>
-                    <SelectItem value="in_progress">In Progress</SelectItem>
-                    <SelectItem value="done">Done</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="size-8 p-0 text-muted-foreground hover:text-red-600 hover:bg-red-50 rounded-full transition-all"
-                  onClick={() => removeTask.mutate({ id: task.id })}
-                >
-                  <TrashIcon className="size-4" />
-                </Button>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
+                    <div className="space-y-1 text-right">
+                      <p className="text-[9px] font-black text-gray-400 uppercase tracking-widest">Status</p>
+                      <p className="font-bold text-emerald-600">VERIFIED</p>
+                    </div>
+                  </div>
+               </div>
+
+               <Button onClick={() => setInfoModalOpen(false)} className="w-full h-13 rounded-3xl font-black tracking-widest">
+                  DISMISS
+               </Button>
+             </div>
+           )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

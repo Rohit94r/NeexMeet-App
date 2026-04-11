@@ -6,6 +6,7 @@ const config: CapacitorConfig = {
   webDir: "out",
   server: {
     url: "https://neexmeet.com",
+    allowNavigation: ["*"],
   },
   
   // Mobile performance optimizations
@@ -24,7 +25,7 @@ const config: CapacitorConfig = {
   // Plugin configurations
   plugins: {
     SplashScreen: {
-      launchShowDuration: 1500,
+      launchShowDuration: 2000,
       launchAutoHide: true,
       backgroundColor: "#ffffff",
       androidSplashResourceName: "splash",
@@ -36,9 +37,13 @@ const config: CapacitorConfig = {
     CapacitorCookies: {
       enabled: true,
     },
-    CapacitorStatusBar: {
+    StatusBar: {
       style: "DARK",
       backgroundColor: "#ffffff",
+    },
+    Keyboard: {
+      resize: "body",
+      style: "DARK",
     },
   },
 };

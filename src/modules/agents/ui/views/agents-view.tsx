@@ -8,21 +8,15 @@ import {
   SearchIcon, 
   BotIcon,
   LoaderIcon,
-  MoreVerticalIcon,
-  PencilIcon,
-  TrashIcon,
-  CopyIcon,
 } from "lucide-react";
 import Link from "next/link";
 
 import { useTRPC } from "@/trpc/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { GeneratedAvatar } from "@/components/generated-avatar";
 import { useAgentsFilters } from "../../hooks/use-agents-filters";
 import { DataPagination } from "../components/data-pagination";
-import { cn } from "@/lib/utils";
 
 // Agent card for mobile
 const AgentCard = memo(({ agent }: { 
@@ -69,10 +63,6 @@ export const AgentsView = memo(function AgentsView() {
   const { data } = useSuspenseQuery(trpc.agents.getMany.queryOptions({
     ...filters,
   }));
-
-  const handleRowClick = useCallback((row: typeof data.items[0]) => {
-    router.push(`/agents/${row.id}`);
-  }, [router]);
 
   const handlePageChange = useCallback((page: number) => {
     setFilters({ page });

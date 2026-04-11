@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { PlusIcon, TrashIcon, FileTextIcon, LoaderIcon, PencilIcon, CheckIcon, XIcon } from "lucide-react";
+import { PlusIcon, TrashIcon, FileTextIcon, LoaderIcon, PencilIcon, CheckIcon, XIcon, CalendarIcon } from "lucide-react";
 import { format } from "date-fns";
+import { motion, AnimatePresence } from "framer-motion";
 
 import { useTRPC } from "@/trpc/client";
 import { Button } from "@/components/ui/button";
@@ -15,8 +16,8 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 
 export const DocumentsPanel = () => {
   const trpc = useTRPC();
@@ -52,104 +53,140 @@ export const DocumentsPanel = () => {
     }),
   );
 
-  const startEdit = (doc: { id: string; title: string; content: string }) => {
+  const startEdit = (doc: { id: string; title: string; content: string | null }) => {
     setEditingId(doc.id);
     setEditTitle(doc.title);
-    setEditContent(doc.content);
+    setEditContent(doc.content || "");
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex justify-end">
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger asChild>
-            <Button size="sm"><PlusIcon className="size-4" />New Document</Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader><DialogTitle>New Document</DialogTitle></DialogHeader>
-            <div className="flex flex-col gap-3 pt-2">
-              <Input placeholder="Document title" value={title} onChange={(e) => setTitle(e.target.value)} />
-              <Button
-                disabled={!title.trim() || create.isPending}
-                onClick={() => create.mutate({ title })}
-              >
-                {create.isPending ? <LoaderIcon className="size-4 animate-spin" /> : null}
-                Create
-              </Button>
-            </div>
-          </DialogContent>
-        </Dialog>
+    <div className="flex flex-col gap-6">
+      <div className="grid grid-cols-1">
+        <Button 
+          onClick={() => setCreateOpen(true)}
+          className="h-14 rounded-3xl font-black tracking-widest bg-blue-600 hover:bg-blue-700 shadow-xl shadow-blue-200"
+        >
+          <PlusIcon className="size-5 mr-2" strokeWidth={3} />
+          NEW DOCUMENT
+        </Button>
       </div>
 
       <div className="flex flex-col gap-3">
-        {docs.isPending ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">Loading...</div>
-        ) : docs.data?.length === 0 ? (
-          <div className="py-8 text-center text-sm text-muted-foreground">No documents yet. Create your first one.</div>
-        ) : (
-          docs.data?.map((doc) => (
-            <div key={doc.id} className="rounded-lg border bg-white">
-              {editingId === doc.id ? (
-                <div className="flex flex-col gap-3 p-4">
-                  <Input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
-                  <Textarea
-                    value={editContent}
-                    onChange={(e) => setEditContent(e.target.value)}
-                    rows={6}
-                    placeholder="Write your notes here..."
-                    className="font-mono text-sm"
-                  />
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      disabled={update.isPending}
-                      onClick={() => update.mutate({ id: doc.id, title: editTitle, content: editContent })}
-                    >
-                      {update.isPending ? <LoaderIcon className="size-4 animate-spin" /> : <CheckIcon className="size-4" />}
-                      Save
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>
-                      <XIcon className="size-4" />Cancel
-                    </Button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex items-start justify-between gap-3 px-4 py-3">
-                  <div className="flex items-start gap-3 min-w-0">
-                    <div className="mt-0.5 rounded-full bg-blue-100 p-1.5 shrink-0">
-                      <FileTextIcon className="size-3.5 text-blue-600" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium">{doc.title}</p>
-                      {doc.content ? (
-                        <p className="mt-0.5 text-xs text-muted-foreground line-clamp-2">{doc.content}</p>
-                      ) : (
-                        <p className="mt-0.5 text-xs text-muted-foreground italic">Empty document</p>
-                      )}
-                      <p className="mt-1 text-[11px] text-muted-foreground">
-                        Updated {format(new Date(doc.updatedAt), "MMM d, yyyy")}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <Button size="sm" variant="ghost" className="size-7 p-0" onClick={() => startEdit(doc)}>
-                      <PencilIcon className="size-3.5" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="size-7 p-0 text-muted-foreground hover:text-red-600"
-                      onClick={() => remove.mutate({ id: doc.id })}
-                    >
-                      <TrashIcon className="size-3.5" />
-                    </Button>
-                  </div>
-                </div>
-              )}
+        <AnimatePresence mode="popLayout">
+          {docs.isPending ? (
+            Array.from({ length: 2 }).map((_, i) => (
+              <div key={i} className="h-24 bg-gray-50 rounded-3xl animate-pulse" />
+            ))
+          ) : docs.data?.length === 0 ? (
+            <div className="py-20 text-center space-y-3 bg-gray-50 rounded-[3rem] border border-dashed border-gray-200">
+               <FileTextIcon className="size-10 text-gray-200 mx-auto" />
+               <p className="font-bold text-gray-400 uppercase tracking-widest text-[10px]">No Documents Found</p>
             </div>
-          ))
-        )}
+          ) : (
+            docs.data?.map((doc) => (
+              <motion.div 
+                key={doc.id}
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className={cn(
+                  "bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden transition-all",
+                  editingId === doc.id ? "ring-2 ring-blue-500 shadow-lg" : ""
+                )}
+              >
+                {editingId === doc.id ? (
+                  <div className="flex flex-col gap-4 p-5">
+                    <Input 
+                      value={editTitle} 
+                      onChange={(e) => setEditTitle(e.target.value)} 
+                      className="h-12 rounded-xl bg-gray-50 border-gray-100 font-bold"
+                    />
+                    <Textarea
+                      value={editContent}
+                      onChange={(e) => setEditContent(e.target.value)}
+                      rows={6}
+                      placeholder="Start typing your notes..."
+                      className="rounded-xl bg-gray-50 border-gray-100 font-medium text-sm p-4"
+                    />
+                    <div className="flex gap-2">
+                      <Button
+                        size="sm"
+                        disabled={update.isPending}
+                        onClick={() => update.mutate({ id: doc.id, title: editTitle, content: editContent })}
+                        className="flex-1 h-12 rounded-2xl font-bold bg-blue-600"
+                      >
+                        {update.isPending ? <LoaderIcon className="size-4 animate-spin" /> : <CheckIcon className="size-4 mr-2" strokeWidth={3} />}
+                        SAVE CHANGES
+                      </Button>
+                      <Button size="icon" variant="ghost" onClick={() => setEditingId(null)} className="h-12 w-12 rounded-2xl bg-gray-100">
+                        <XIcon className="size-5" />
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-start justify-between gap-4 p-5">
+                    <div className="flex items-start gap-4 flex-1 min-w-0">
+                      <div className="size-12 rounded-2xl bg-blue-50 text-blue-500 flex items-center justify-center shrink-0 border border-blue-100 shadow-inner">
+                        <FileTextIcon className="size-6" />
+                      </div>
+                      <div className="min-w-0" onClick={() => startEdit(doc)}>
+                        <h3 className="font-bold text-gray-900 leading-tight pr-4 line-clamp-1">{doc.title}</h3>
+                        <p className="mt-1.5 text-xs font-medium text-gray-500 line-clamp-2 leading-relaxed">
+                          {doc.content || "No content content yet. Tap to start writing."}
+                        </p>
+                        <div className="flex items-center gap-2 mt-3 text-[9px] font-black text-gray-400 uppercase tracking-widest">
+                           <CalendarIcon className="size-3" />
+                           {format(new Date(doc.updatedAt), "MMM d, yyyy")}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="flex flex-col gap-2 shrink-0">
+                      <button 
+                        onClick={() => startEdit(doc)}
+                        className="size-9 rounded-full bg-gray-50 text-gray-400 flex items-center justify-center active:bg-gray-100 transition-colors"
+                      >
+                        <PencilIcon className="size-4" />
+                      </button>
+                      <button 
+                        onClick={() => remove.mutate({ id: doc.id })}
+                        className="size-9 rounded-full bg-red-50 text-red-400 flex items-center justify-center active:bg-red-100 transition-colors"
+                      >
+                        <TrashIcon className="size-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </motion.div>
+            ))
+          )}
+        </AnimatePresence>
       </div>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent className="rounded-[2.5rem] max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-black tracking-tight">New Document</DialogTitle>
+          </DialogHeader>
+          <div className="flex flex-col gap-4 py-4">
+            <div className="space-y-1">
+               <label className="text-[10px] font-black text-gray-400 uppercase tracking-[0.2em] ml-2">Document Title</label>
+               <Input 
+                 placeholder="Product Requirements..." 
+                 value={title} 
+                 onChange={(e) => setTitle(e.target.value)} 
+                 className="h-14 rounded-2xl bg-gray-50 border-gray-100 font-bold px-4"
+               />
+            </div>
+            <Button
+              disabled={!title.trim() || create.isPending}
+              onClick={() => create.mutate({ title })}
+              className="h-14 rounded-3xl font-black tracking-widest bg-blue-600 hover:bg-blue-700"
+            >
+              {create.isPending ? <LoaderIcon className="size-5 animate-spin mr-2" /> : null}
+              CREATE DOCUMENT
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };
